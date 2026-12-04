@@ -1,8 +1,8 @@
 # Veyl Reach — Salvage Runner
 
 [![make.fun · best-space-exploration-game-20261204-1200](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
-[![make.fun · rank](https://make.fun/badge/rank/koejanvok-oss/space-exploration-game-20261204.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
-[![make.fun · reward](https://make.fun/badge/reward/koejanvok-oss/space-exploration-game-20261204.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![make.fun · rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/koejanvok-oss/space-exploration-game-20261204/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![make.fun · reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/koejanvok-oss/space-exploration-game-20261204/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
 
 A complete, original space exploration game built for make.fun's ["Make the best space exploration game" bounty](https://make.fun/bounty/best-space-exploration-game-20261204-1200) ($175 in USDC).
 
