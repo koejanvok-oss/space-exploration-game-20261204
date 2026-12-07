@@ -1,79 +1,62 @@
-// Veyl Reach — Salvage Runner: keyboard and mouse.
-// One job: read the player's hands and hand the game a clean state.
+// input.js — keyboard and mouse state, translated into named intents the game reads.
 
-import { VIEW_WIDTH, VIEW_HEIGHT } from './config.js';
+import { wakeAudio } from './audio.js';
 
-// makeInput returns a fresh input state: held keys, clicks and one-shot presses.
-export function makeInput() {
-  return {
-    keys: { thrust: false, brake: false, left: false, right: false },
-    pressed: new Set(),
-    mouse: { x: VIEW_WIDTH / 2, y: VIEW_HEIGHT / 2, clicked: false, clickX: 0, clickY: 0 },
-    anyKey: false,
-  };
-}
+export const keys = {
+  thrust: false, left: false, right: false, brake: false,
+  scan: false, interact: false, confirm: false, restart: false, continueCharting: false,
+};
 
-// bindInput wires the keyboard and mouse to the input state.
-export function bindInput(input, canvas) {
-  const keyMap = {
-    ArrowUp: 'thrust',
-    KeyW: 'thrust',
-    ArrowDown: 'brake',
-    KeyS: 'brake',
-    ArrowLeft: 'left',
-    KeyA: 'left',
-    ArrowRight: 'right',
-    KeyD: 'right',
-  };
+export const mouse = { x: 0, y: 0, clicked: false, clickX: 0, clickY: 0 };
 
+const KEYMAP = {
+  KeyW: 'thrust', ArrowUp: 'thrust',
+  KeyA: 'left', ArrowLeft: 'left',
+  KeyD: 'right', ArrowRight: 'right',
+  KeyS: 'brake', ArrowDown: 'brake',
+  Space: 'scan',
+  KeyE: 'interact',
+  Enter: 'confirm',
+  KeyR: 'restart',
+  KeyC: 'continueCharting',
+};
+
+export function attachInput(canvas) {
   window.addEventListener('keydown', (event) => {
-    const action = keyMap[event.code];
-    if (action) {
-      input.keys[action] = true;
-      event.preventDefault();
-    }
-    input.pressed.add(event.code);
-    input.anyKey = true;
+    const name = KEYMAP[event.code];
+    if (!name) return;
+    if (event.code === 'Space') event.preventDefault();
+    wakeAudio();
+    if (!event.repeat) keys[name] = true;
+    keys[name + 'Held'] = true;
   });
   window.addEventListener('keyup', (event) => {
-    const action = keyMap[event.code];
-    if (action) input.keys[action] = false;
+    const name = KEYMAP[event.code];
+    if (!name) return;
+    keys[name] = false;
+    keys[name + 'Held'] = false;
   });
-
-  const readMouse = (event) => {
+  canvas.addEventListener('mousemove', (event) => {
     const rect = canvas.getBoundingClientRect();
-    const scaleX = VIEW_WIDTH / rect.width;
-    const scaleY = VIEW_HEIGHT / rect.height;
-    input.mouse.x = (event.clientX - rect.left) * scaleX;
-    input.mouse.y = (event.clientY - rect.top) * scaleY;
-  };
-  canvas.addEventListener('mousemove', readMouse);
+    mouse.x = (event.clientX - rect.left) * (canvas.width / rect.width);
+    mouse.y = (event.clientY - rect.top) * (canvas.height / rect.height);
+  });
   canvas.addEventListener('mousedown', (event) => {
-    readMouse(event);
-    input.mouse.clicked = true;
-    input.mouse.clickX = input.mouse.x;
-    input.mouse.clickY = input.mouse.y;
-    input.anyKey = true;
+    wakeAudio();
+    const rect = canvas.getBoundingClientRect();
+    mouse.clickX = (event.clientX - rect.left) * (canvas.width / rect.width);
+    mouse.clickY = (event.clientY - rect.top) * (canvas.height / rect.height);
+    mouse.clicked = true;
   });
 }
 
-// wasPressed reports a one-shot key press and clears it, so it fires once.
-export function wasPressed(input, code) {
-  if (!input.pressed.has(code)) return false;
-  input.pressed.delete(code);
-  return true;
+// Edge-triggered intents are consumed once per press; held keys stay readable via *Held.
+export function consumeIntent(name) {
+  if (keys[name]) { keys[name] = false; return true; }
+  return false;
 }
 
-// consumeClick reports a mouse click and clears it, so it fires once.
-export function consumeClick(input) {
-  if (!input.mouse.clicked) return null;
-  input.mouse.clicked = false;
-  return { x: input.mouse.clickX, y: input.mouse.clickY };
-}
-
-// clearPresses drops any queued one-shot presses (used on state changes).
-export function clearPresses(input) {
-  input.pressed.clear();
-  input.mouse.clicked = false;
-  input.anyKey = false;
+export function consumeClick() {
+  if (mouse.clicked) { mouse.clicked = false; return { x: mouse.clickX, y: mouse.clickY }; }
+  return null;
 }

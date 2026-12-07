@@ -2,18 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Veyl Reach — Salvage Runner</title>
+<meta name="viewport" content="width=1280, initial-scale=1">
+<title>Last Light Cartographer — chart a fading star sector</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #05070f; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  /* Read aloud, never shown: the status line screen readers announce. */
-  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  html, body { margin: 0; padding: 0; background: #05070f; }
+  body { display: flex; align-items: flex-start; justify-content: center; min-height: 100vh; }
+  #frame { position: relative; width: 1280px; height: 480px; }
+  canvas { display: block; width: 1280px; height: 480px; background: #070b1e; }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Veyl Reach: fly the salvage runner, scan worlds and lift 1500 salvage before the clock runs out"></canvas>
-<p id="status" role="status" aria-live="polite"></p>
-<script type="module" src="./src/main.js"></script>
+<div id="frame">
+  <canvas id="game" width="1280" height="480"></canvas>
+</div>
+<script type="module" src="./src/boot.js"></script>
 </body>
 </html>

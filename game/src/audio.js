@@ -1,62 +1,42 @@
-// Veyl Reach — Salvage Runner: the few sounds the game makes.
-// One job: tiny WebAudio blips for scan, salvage and discovery — no audio files.
+// audio.js — small WebAudio bleeps: scan ping, discovery chime, warning tick, engine hush.
+// The context is created on the first input so browsers never block it.
 
-// makeSound returns a small synth that stays silent until the player acts.
-export function makeSound() {
-  return { context: null, enabled: true };
+let ctx = null;
+let master = null;
+
+export function wakeAudio() {
+  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  ctx = new AC();
+  master = ctx.createGain();
+  master.gain.value = 0.16;
+  master.connect(ctx.destination);
 }
 
-// unlockSound creates the audio context on the first gesture (browsers require one).
-export function unlockSound(sound) {
-  if (sound.context) return;
-  try {
-    const AudioContextClass = window.AudioContext ?? window.webkitAudioContext;
-    if (AudioContextClass) sound.context = new AudioContextClass();
-  } catch {
-    sound.context = null;
-  }
+function tone(freq, dur, type, vol, slideTo) {
+  if (!ctx || !master) return;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, ctx.currentTime);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + dur);
+  gain.gain.setValueAtTime(vol, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+  osc.connect(gain); gain.connect(master);
+  osc.start(); osc.stop(ctx.currentTime + dur + 0.02);
 }
 
-// playTone sounds one note: a sine or triangle blip that slides between frequencies.
-function playTone(sound, fromHz, toHz, seconds, type, gainValue) {
-  if (!sound.context || !sound.enabled) return;
-  try {
-    const now = sound.context.currentTime;
-    const oscillator = sound.context.createOscillator();
-    const gain = sound.context.createGain();
-    oscillator.type = type;
-    oscillator.frequency.setValueAtTime(fromHz, now);
-    oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, toHz), now + seconds);
-    gain.gain.setValueAtTime(gainValue, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + seconds);
-    oscillator.connect(gain);
-    gain.connect(sound.context.destination);
-    oscillator.start(now);
-    oscillator.stop(now + seconds + 0.02);
-  } catch {
-    // Sound is garnish: a failed blip never stops the game.
-  }
+export function scanPing() { tone(880, 0.35, 'sine', 0.5, 1320); }
+export function scanAnswer() { tone(1175, 0.18, 'triangle', 0.35); setTimeout(() => tone(1568, 0.22, 'triangle', 0.3), 90); }
+export function discoveryChime() {
+  tone(659, 0.25, 'triangle', 0.4);
+  setTimeout(() => tone(880, 0.3, 'triangle', 0.4), 110);
+  setTimeout(() => tone(1319, 0.45, 'sine', 0.35), 230);
 }
-
-// playScanPing is the sweep that answers: a rising ping.
-export function playScanPing(sound) {
-  playTone(sound, 520, 940, 0.35, 'sine', 0.12);
-}
-
-// playSalvageChime is the cargo clink: two notes, low then high.
-export function playSalvageChime(sound) {
-  playTone(sound, 660, 660, 0.12, 'triangle', 0.12);
-  setTimeout(() => playTone(sound, 990, 990, 0.18, 'triangle', 0.12), 90);
-}
-
-// playDiscoverySting is the find that lands: three notes climbing.
-export function playDiscoverySting(sound) {
-  playTone(sound, 440, 440, 0.14, 'triangle', 0.12);
-  setTimeout(() => playTone(sound, 554, 554, 0.14, 'triangle', 0.12), 110);
-  setTimeout(() => playTone(sound, 659, 880, 0.3, 'triangle', 0.12), 220);
-}
-
-// playWarningBuzz is the low buzz when the star's glare bites.
-export function playWarningBuzz(sound) {
-  playTone(sound, 180, 120, 0.4, 'sawtooth', 0.07);
+export function warningTick() { tone(196, 0.12, 'square', 0.18); }
+export function routeConfirm() { tone(523, 0.14, 'triangle', 0.3, 784); }
+export function endSting(win) {
+  if (win) { discoveryChime(); setTimeout(() => tone(1760, 0.6, 'sine', 0.3), 380); }
+  else { tone(330, 0.7, 'sawtooth', 0.22, 110); }
 }

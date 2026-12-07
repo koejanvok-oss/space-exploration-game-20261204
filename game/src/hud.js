@@ -1,255 +1,323 @@
-// Veyl Reach — Salvage Runner: the interface that fits the fiction.
-// One job: HUD, discovery log, minimap, site panel and the title/summary screens.
+// hud.js — the cartographer's instruments: brass-and-teal panels, resource bars,
+// the route forecast card, the discovery log, banners and the end-of-light summary.
 
-import {
-  VIEW_WIDTH,
-  VIEW_HEIGHT,
-  QUOTA_SALVAGE,
-  MISSION_SECONDS,
-  MAX_FUEL,
-} from './config.js';
-import { shipSpeed } from './ship.js';
-import { visibleSites } from './world.js';
+import { MAP_W } from './star-map.js';
+import { stamp } from './discovery-log.js';
 
-// formatClock turns seconds left into M:SS.
-export function formatClock(secondsLeft) {
-  const total = Math.max(0, Math.ceil(secondsLeft));
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
-}
+export const PANEL_X = MAP_W;
+export const PANEL_W = 400;
+const INK = '#0a1028';
+const BRASS = '#e8c574';
+const TEAL = '#7ff0dc';
+const PALE = '#dbeafe';
+const SERIF = 'Georgia, "Times New Roman", serif';
+const MONO = 'ui-monospace, Menlo, Consolas, monospace';
 
-// drawHud paints the top bar: salvage and quota, clock, fuel and speed.
-export function drawHud(ctx, ship, run) {
-  ctx.fillStyle = 'rgba(5, 10, 20, 0.72)';
-  ctx.fillRect(0, 0, VIEW_WIDTH, 56);
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#ffe08a';
-  ctx.font = 'bold 26px monospace';
-  ctx.fillText(`◆ ${run.salvage}`, 18, 36);
-  ctx.fillStyle = '#cfe8ff';
-  ctx.font = '13px monospace';
-  ctx.fillText(`SALVAGE  /  QUOTA ${QUOTA_SALVAGE}`, 150, 34);
-  const quotaWidth = 170;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-  ctx.fillRect(150, 42, quotaWidth, 6);
-  ctx.fillStyle = '#ffe08a';
-  ctx.fillRect(150, 42, quotaWidth * Math.min(1, run.salvage / QUOTA_SALVAGE), 6);
-
-  ctx.textAlign = 'center';
-  const clockLow = run.clock <= 60;
-  ctx.fillStyle = clockLow ? '#ff8a7a' : '#ffffff';
-  ctx.font = 'bold 26px monospace';
-  ctx.fillText(formatClock(run.clock), VIEW_WIDTH / 2, 36);
-  ctx.fillStyle = clockLow ? '#ff8a7a' : '#cfe8ff';
-  ctx.font = '12px monospace';
-  ctx.fillText(clockLow ? 'CLOCK — LOW' : 'MISSION CLOCK', VIEW_WIDTH / 2, 50);
-
-  ctx.textAlign = 'right';
-  const fuelLow = ship.fuel <= 25;
-  ctx.fillStyle = fuelLow ? '#ff8a7a' : '#9fd8ff';
-  ctx.font = 'bold 22px monospace';
-  ctx.fillText(`FUEL ${Math.round(ship.fuel)}%`, VIEW_WIDTH - 18, 32);
-  const fuelWidth = 190;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-  ctx.fillRect(VIEW_WIDTH - 18 - fuelWidth, 40, fuelWidth, 7);
-  ctx.fillStyle = fuelLow ? '#ff6a5a' : '#5ec8e8';
-  ctx.fillRect(VIEW_WIDTH - 18 - fuelWidth, 40, fuelWidth * (ship.fuel / MAX_FUEL), 7);
-  ctx.fillStyle = '#cfe8ff';
-  ctx.font = '12px monospace';
-  ctx.fillText(`VEL ${Math.round(shipSpeed(ship))} SU/S`, VIEW_WIDTH - 18, 54);
-  void MISSION_SECONDS;
-}
-
-// drawLogPanel paints the discovery log down the right edge.
-export function drawLogPanel(ctx, run) {
-  const panelX = VIEW_WIDTH - 308;
-  const panelY = 68;
-  const panelW = 292;
-  const panelH = 196;
-  ctx.fillStyle = 'rgba(5, 10, 20, 0.72)';
-  ctx.fillRect(panelX, panelY, panelW, panelH);
-  ctx.strokeStyle = 'rgba(159, 216, 255, 0.35)';
+function panelBox(ctx, x, y, w, h) {
+  ctx.fillStyle = 'rgba(8, 12, 32, 0.88)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(232, 197, 116, 0.55)';
   ctx.lineWidth = 1;
-  ctx.strokeRect(panelX + 0.5, panelY + 0.5, panelW, panelH);
-  ctx.fillStyle = '#9fd8ff';
-  ctx.font = 'bold 12px monospace';
-  ctx.textAlign = 'left';
-  ctx.fillText('▸ DISCOVERY LOG', panelX + 12, panelY + 20);
-  ctx.font = '12px monospace';
-  let y = panelY + 42;
-  if (run.log.length === 0) {
-    ctx.fillStyle = 'rgba(207, 232, 255, 0.65)';
-    ctx.fillText('No finds yet. Scan a site', panelX + 12, y);
-    ctx.fillText('(SPACE) to chart the Reach.', panelX + 12, y + 16);
-  }
-  for (const line of run.log.slice(0, 6)) {
-    ctx.fillStyle = line.startsWith('DISCOVERY') ? '#ffe08a' : '#cfe8ff';
-    wrapLogLine(ctx, line, panelX + 12, y, panelW - 24);
-    y += 30;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  // Corner ticks, like a chart plate.
+  ctx.strokeStyle = BRASS;
+  ctx.lineWidth = 2;
+  const t = 9;
+  for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx * t, cy);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx, cy + dy * t);
+    ctx.stroke();
   }
 }
 
-// wrapLogLine draws one log line, wrapped to two rows at most, never dropping words.
-function wrapLogLine(ctx, line, x, y, maxWidth) {
-  const words = line.split(' ');
-  const rows = [];
-  let row = '';
+function rule(ctx, x, y, w) {
+  ctx.strokeStyle = 'rgba(232, 197, 116, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.stroke();
+}
+
+function bar(ctx, x, y, w, frac, colour, label, value) {
+  ctx.font = `10px ${MONO}`;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(219, 234, 254, 0.85)';
+  ctx.fillText(label, x, y - 3);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = colour;
+  ctx.fillText(value, x + w, y - 3);
+  ctx.fillStyle = 'rgba(255,255,255,0.10)';
+  ctx.fillRect(x, y, w, 9);
+  ctx.fillStyle = colour;
+  ctx.fillRect(x, y, Math.max(0, Math.min(1, frac)) * w, 9);
+  ctx.strokeStyle = 'rgba(232, 197, 116, 0.4)';
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, 8);
+  ctx.textAlign = 'left';
+}
+
+export function fmtClock(seconds) {
+  const total = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+export function drawTopBar(ctx, state) {
+  panelBox(ctx, 10, 8, 430, 44);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = BRASS;
+  ctx.font = `15px ${SERIF}`;
+  ctx.fillText('LAST LIGHT CARTOGRAPHER', 22, 27);
+  ctx.fillStyle = PALE;
+  ctx.font = `10px ${MONO}`;
+  const objective = state.objective && !state.objective.done
+    ? `OBJECTIVE: chart the comet in ${fmtClock(state.objective.left)} (+150)`
+    : `Chart ${state.winTarget} sites before the star fades`;
+  ctx.fillText(objective, 22, 43);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = TEAL;
+  ctx.font = `bold 15px ${MONO}`;
+  ctx.fillText(`${state.score} pts`, 428, 28);
+  ctx.font = `9px ${MONO}`;
+  ctx.fillStyle = 'rgba(219,234,254,0.8)';
+  ctx.fillText('CHART POINTS', 428, 42);
+}
+
+export function drawSidePanel(ctx, state) {
+  const x = PANEL_X;
+  ctx.fillStyle = INK;
+  ctx.fillRect(x, 0, PANEL_W, 480);
+  const grad = ctx.createLinearGradient(x, 0, x + PANEL_W, 480);
+  grad.addColorStop(0, 'rgba(124, 92, 255, 0.10)');
+  grad.addColorStop(1, 'rgba(64, 224, 208, 0.06)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, 0, PANEL_W, 480);
+  ctx.strokeStyle = 'rgba(232, 197, 116, 0.6)';
+  ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, 480); ctx.stroke();
+
+  const ix = x + 16;
+  const iw = PANEL_W - 32;
+  let y = 14;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = BRASS;
+  ctx.font = `16px ${SERIF}`;
+  ctx.fillText('SECTOR CHART — THE DYING STAR', ix, y + 12);
+  y += 26;
+  rule(ctx, ix, y, iw);
+  y += 16;
+  const fuelColour = state.fuel < 20 ? '#ff8a7a' : state.fuel < 40 ? '#ffd98a' : TEAL;
+  bar(ctx, ix, y, iw, state.fuel / 100, fuelColour, 'FUEL', `${Math.round(state.fuel)}%${state.ship.skimming ? '  ▲ SKIMMING' : ''}`);
+  y += 28;
+  const charted = state.sites.filter((s) => s.charted).length;
+  bar(ctx, ix, y, iw, charted / state.sites.length, BRASS, 'CHART', `${charted}/${state.sites.length} sites · ${Math.round((charted / state.sites.length) * 100)}%`);
+  y += 28;
+  const lightColour = state.lightLeft < 45 ? '#ff8a7a' : '#ffd98a';
+  bar(ctx, ix, y, iw, state.lightLeft / state.lightTotal, lightColour, 'LIGHT REMAINING', `${fmtClock(state.lightLeft)} until dark`);
+  y += 26;
+  if (state.ship.skimming || state.ship.heat > 4) {
+    bar(ctx, ix, y, iw, state.ship.heat / 100, '#ff9a5c', 'CORONA HEAT', `${Math.round(state.ship.heat)}% — refuelling`);
+    y += 26;
+  }
+  ctx.font = `10px ${MONO}`;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(219,234,254,0.9)';
+  const drive = state.burnFactor < 1 ? 'drive tuned (−25% burn)' : 'drive standard';
+  const outside = state.outsideLight ? ' · BEYOND LIGHT: fuel draining' : '';
+  ctx.fillText(`${drive}${outside}`, ix, y + 4);
+  y += 14;
+  rule(ctx, ix, y, iw);
+  y += 10;
+
+  // Route forecast card.
+  panelBox(ctx, ix, y, iw, 104);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = BRASS;
+  ctx.font = `12px ${SERIF}`;
+  ctx.fillText('ROUTE FORECAST', ix + 10, y + 18);
+  const route = state.route;
+  if (route.target && route.forecast) {
+    const f = route.forecast;
+    ctx.font = `11px ${MONO}`;
+    ctx.fillStyle = PALE;
+    ctx.fillText(`→ ${route.target.name}  (${Math.round(f.dist)}u)`, ix + 10, y + 36);
+    ctx.fillText(`fuel needed −${f.fuelNeeded.toFixed(0)}%  ·  arrive with ${Math.max(0, f.fuelOnArrival).toFixed(0)}%`, ix + 10, y + 53);
+    ctx.fillText(`ETA ${fmtClock(f.eta)}  ·  light on arrival ${fmtClock(f.lightLeftOnArrival)}`, ix + 10, y + 70);
+    ctx.fillStyle = f.tone === 'good' ? '#8affc4' : f.tone === 'warn' ? '#ffd98a' : '#ff8a7a';
+    ctx.font = `bold 11px ${MONO}`;
+    ctx.fillText(f.verdict, ix + 10, y + 88);
+    ctx.fillStyle = 'rgba(219,234,254,0.85)';
+    ctx.font = `10px ${MONO}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(route.confirmed ? 'COURSE SET — flying' : 'ENTER: set course', ix + iw - 10, y + 88);
+    ctx.textAlign = 'left';
+  } else {
+    ctx.font = `11px ${MONO}`;
+    ctx.fillStyle = 'rgba(219,234,254,0.8)';
+    ctx.fillText('Click any site on the chart to', ix + 10, y + 40);
+    ctx.fillText('plot a course and read its cost.', ix + 10, y + 57);
+    ctx.fillText('Skim the corona ring to refuel.', ix + 10, y + 80);
+  }
+  y += 116;
+
+  // Discovery log.
+  ctx.fillStyle = BRASS;
+  ctx.font = `12px ${SERIF}`;
+  ctx.fillText('DISCOVERY LOG', ix, y + 4);
+  y += 12;
+  rule(ctx, ix, y, iw);
+  y += 8;
+  const visible = state.log.entries.slice(-8);
+  ctx.font = `10.5px ${MONO}`;
+  ctx.textAlign = 'left';
+  for (const entry of visible) {
+    const colour = entry.tone === 'good' ? '#8affc4'
+      : entry.tone === 'warn' ? '#ffb37a'
+      : entry.tone === 'scan' ? TEAL : PALE;
+    const lines = wrapText(ctx, entry.text, iw - 54).slice(0, 2);
+    ctx.fillStyle = 'rgba(232,197,116,0.9)';
+    ctx.fillText(entry.stamp, ix, y + 10);
+    ctx.fillStyle = colour;
+    lines.forEach((line, i) => ctx.fillText(line, ix + 54, y + 10 + i * 13));
+    y += lines.length * 13 + 5;
+    if (y > 424) break;
+  }
+
+  // Controls footer.
+  const cy = 480 - 34;
+  rule(ctx, ix, cy - 8, iw);
+  ctx.textAlign = 'left';
+  ctx.font = `10px ${MONO}`;
+  ctx.fillStyle = 'rgba(219,234,254,0.92)';
+  ctx.fillText('W thrust · A/D turn · S brake · SPACE scan', ix, cy + 6);
+  ctx.fillText('E chart site · click site: route · ENTER: fly it · R restart', ix, cy + 20);
+}
+
+function wrapText(ctx, text, maxWidth) {
+  const words = text.split(' ');
+  const lines = [];
+  let line = '';
   for (const word of words) {
-    const test = row === '' ? word : `${row} ${word}`;
-    if (ctx.measureText(test).width > maxWidth && row !== '') {
-      rows.push(row);
-      row = word;
-    } else {
-      row = test;
-    }
+    const trial = line ? `${line} ${word}` : word;
+    if (ctx.measureText(trial).width > maxWidth && line) {
+      lines.push(line);
+      line = word;
+    } else line = trial;
   }
-  if (row !== '') rows.push(row);
-  const shown = rows.slice(0, 2);
-  if (rows.length > 2) shown[1] = `${shown[1].replace(/\.?$/, '')}…`;
-  shown.forEach((text, index) => ctx.fillText(text, x, y + index * 14));
+  if (line) lines.push(line);
+  return lines;
 }
 
-// drawMinimap paints the whole Reach in the corner: star, sites, caches and the ship.
-export function drawMinimap(ctx, system, ship, world) {
-  const mapW = 200;
-  const mapH = 140;
-  const mapX = 16;
-  const mapY = VIEW_HEIGHT - mapH - 16;
-  const scaleX = mapW / world.width;
-  const scaleY = mapH / world.height;
-  ctx.fillStyle = 'rgba(5, 10, 20, 0.72)';
-  ctx.fillRect(mapX, mapY, mapW, mapH);
-  ctx.strokeStyle = 'rgba(159, 216, 255, 0.35)';
-  ctx.strokeRect(mapX + 0.5, mapY + 0.5, mapW, mapH);
-  ctx.fillStyle = '#ffb347';
-  ctx.beginPath();
-  ctx.arc(mapX + system.star.x * scaleX, mapY + system.star.y * scaleY, 4, 0, Math.PI * 2);
-  ctx.fill();
-  for (const site of visibleSites(system)) {
-    const sx = mapX + site.x * scaleX;
-    const sy = mapY + site.y * scaleY;
-    if (site.kind === 'station') {
-      ctx.fillStyle = '#9fd8ff';
-      ctx.fillRect(sx - 3, sy - 3, 6, 6);
-    } else if (site.kind === 'cache') {
-      ctx.fillStyle = '#ffe08a';
-      ctx.fillRect(sx - 2, sy - 2, 4, 4);
-    } else {
-      ctx.fillStyle = site.salvaged ? 'rgba(207, 232, 255, 0.4)' : site.scanned ? site.color : '#5a6a7a';
-      ctx.beginPath();
-      ctx.arc(sx, sy, site.scanned ? 4 : 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(mapX + ship.x * scaleX, mapY + ship.y * scaleY, 3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(mapX + ship.x * scaleX, mapY + ship.y * scaleY, 5.5, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = '#cfe8ff';
-  ctx.font = '10px monospace';
-  ctx.textAlign = 'left';
-  ctx.fillText('CHART — THE VEYL REACH', mapX + 4, mapY - 6);
-}
-
-// drawSitePanel paints the scanned site's card at the bottom centre.
-export function drawSitePanel(ctx, site, ship, run) {
-  if (!site) return;
-  const panelW = 460;
-  const panelH = 92;
-  const panelX = (VIEW_WIDTH - panelW) / 2;
-  const panelY = VIEW_HEIGHT - panelH - 28;
-  ctx.fillStyle = 'rgba(5, 10, 20, 0.82)';
-  ctx.fillRect(panelX, panelY, panelW, panelH);
-  ctx.strokeStyle = site.salvaged ? 'rgba(159, 216, 255, 0.25)' : 'rgba(255, 224, 138, 0.7)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(panelX + 0.5, panelY + 0.5, panelW, panelH);
-  ctx.fillStyle = '#ffe08a';
-  ctx.font = 'bold 15px monospace';
-  ctx.textAlign = 'left';
-  ctx.fillText(site.name.toUpperCase(), panelX + 14, panelY + 24);
-  ctx.fillStyle = '#cfe8ff';
-  ctx.font = '12px monospace';
-  ctx.fillText(site.detail, panelX + 14, panelY + 42);
-  const action = site.salvaged
-    ? 'STRIPPED — NOTHING LEFT TO LIFT'
-    : site.kind === 'station'
-      ? 'DOCKED — PRESS E TO REFUEL (50 SALVAGE)'
-      : `PRESS E TO LIFT ${site.salvage} SALVAGE`;
-  ctx.fillStyle = site.salvaged ? 'rgba(207, 232, 255, 0.6)' : '#ffffff';
-  ctx.font = 'bold 12px monospace';
-  ctx.fillText(action, panelX + 14, panelY + 64);
-  ctx.fillStyle = '#9fd8ff';
-  ctx.font = '11px monospace';
-  ctx.fillText(`FUEL ${Math.round(ship.fuel)}%   SALVAGE ${run.salvage}   CLOCK ${formatClock(run.clock)}`, panelX + 14, panelY + 82);
-}
-
-// drawHintBar paints the controls along the bottom edge.
-export function drawHintBar(ctx) {
-  ctx.fillStyle = 'rgba(207, 232, 255, 0.75)';
-  ctx.font = '12px monospace';
+export function drawBanner(ctx, state, time) {
+  const banner = state.log.banner;
+  if (!banner) return;
+  const w = 560; const h = 66;
+  const x = (MAP_W - w) / 2;
+  const slide = Math.min(1, (banner.age || 0) * 4);
+  const y = 58 - (1 - slide) * 18;
+  panelBox(ctx, x, y, w, h);
+  ctx.fillStyle = 'rgba(232, 197, 116, 0.16)';
+  ctx.fillRect(x, y, w, h);
   ctx.textAlign = 'center';
-  ctx.fillText('W/↑ THRUST    A/D TURN    S BRAKE    SPACE SCAN    E SALVAGE / DOCK    CLICK A SITE TO CHART A ROUTE', VIEW_WIDTH / 2, VIEW_HEIGHT - 8);
+  ctx.fillStyle = BRASS;
+  ctx.font = `bold 17px ${SERIF}`;
+  ctx.fillText(banner.title, MAP_W / 2, y + 24);
+  ctx.fillStyle = PALE;
+  ctx.font = `11.5px ${MONO}`;
+  const lines = wrapText(ctx, banner.detail, w - 30);
+  ctx.fillText(lines[0] || '', MAP_W / 2, y + 42);
+  if (lines[1]) ctx.fillText(lines[1], MAP_W / 2, y + 57);
+  void time;
 }
 
-// drawTitleScreen paints the opening screen over the live starfield.
-export function drawTitleScreen(ctx) {
-  ctx.fillStyle = 'rgba(3, 5, 12, 0.55)';
-  ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+export function drawNearPrompt(ctx, state) {
+  const near = state.nearSite;
+  if (!near || state.mode !== 'play') return;
+  const ship = state.ship;
+  const text = near.charted
+    ? `${near.name} — charted ✓`
+    : !near.scanned
+      ? `${near.name}? Press SPACE to scan it first`
+      : `Press E to chart ${near.name} (+${near.points} pts)`;
+  ctx.font = `bold 12px ${MONO}`;
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#ffe08a';
-  ctx.font = 'bold 14px monospace';
-  ctx.fillText('A SALVAGE RUN IN A DERELICT STAR SYSTEM', VIEW_WIDTH / 2, 168);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 64px monospace';
-  ctx.fillText('VEYL REACH', VIEW_WIDTH / 2, 240);
-  ctx.fillStyle = '#9fd8ff';
-  ctx.font = '20px monospace';
-  ctx.fillText('Chart the Reach. Scan its worlds. Lift the salvage.', VIEW_WIDTH / 2, 282);
-  ctx.fillStyle = '#cfe8ff';
-  ctx.font = '15px monospace';
-  ctx.fillText(`Lift ${QUOTA_SALVAGE} salvage before the 6:00 clock runs out — and mind your fuel.`, VIEW_WIDTH / 2, 330);
-  ctx.fillText('Every world hides a discovery. Discoveries change the next move.', VIEW_WIDTH / 2, 356);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 18px monospace';
-  ctx.fillText('PRESS ENTER OR CLICK TO LAUNCH', VIEW_WIDTH / 2, 430);
-  ctx.fillStyle = 'rgba(207, 232, 255, 0.8)';
-  ctx.font = '13px monospace';
-  ctx.fillText('W/↑ thrust · A/D turn · S brake · SPACE scan · E salvage · click a site to route', VIEW_WIDTH / 2, 480);
-  ctx.fillText('Dock at Harborlight to refuel · Keep clear of Emberstar’s flare zone', VIEW_WIDTH / 2, 504);
+  const w = ctx.measureText(text).width + 20;
+  const x = Math.max(10, Math.min(MAP_W - w - 10, ship.x - w / 2));
+  const y = Math.max(56, ship.y - 58);
+  panelBox(ctx, x, y, w, 24);
+  ctx.fillStyle = TEAL;
+  ctx.fillText(text, x + w / 2, y + 16);
 }
 
-// drawSummaryScreen paints the run's end: quota met, time out or stranded.
-export function drawSummaryScreen(ctx, run) {
-  ctx.fillStyle = 'rgba(3, 5, 12, 0.68)';
-  ctx.fillRect(0, 0, VIEW_WIDTH, VIEW_HEIGHT);
+export function drawStartScreen(ctx, state) {
+  ctx.fillStyle = 'rgba(4, 6, 20, 0.55)';
+  ctx.fillRect(0, 0, MAP_W, 480);
+  const w = 620; const h = 300;
+  const x = (MAP_W - w) / 2; const y = 90;
+  panelBox(ctx, x, y, w, h);
   ctx.textAlign = 'center';
-  const won = run.outcome === 'complete';
-  ctx.fillStyle = won ? '#ffe08a' : '#ff8a7a';
-  ctx.font = 'bold 44px monospace';
-  ctx.fillText(won ? 'CONTRACT COMPLETE' : run.outcome === 'timeout' ? 'CLOCK EXPIRED' : 'STRANDED IN THE REACH', VIEW_WIDTH / 2, 190);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '17px monospace';
-  ctx.fillText(run.outcomeReason, VIEW_WIDTH / 2, 232);
-  ctx.fillStyle = '#cfe8ff';
-  ctx.font = 'bold 15px monospace';
+  ctx.fillStyle = BRASS;
+  ctx.font = `30px ${SERIF}`;
+  ctx.fillText('LAST LIGHT CARTOGRAPHER', MAP_W / 2, y + 52);
+  ctx.fillStyle = PALE;
+  ctx.font = `13px ${MONO}`;
   const lines = [
-    `SALVAGE LIFTED   ${run.salvage}  /  QUOTA ${QUOTA_SALVAGE}`,
-    `SITES CHARTED    ${run.sitesCharted}`,
-    `DISCOVERIES      ${run.discoveries}`,
-    `TIME FLOWN       ${formatClock(Math.max(0, MISSION_SECONDS - run.clock))} OF 6:00`,
+    'A star is dying. Its light shrinks by the minute,',
+    'and fourteen sites wait in the dark around it.',
+    'Chart ten before the light goes out.',
+    '',
+    'W thrust · A/D turn · S brake · SPACE scan',
+    'E chart a scanned site · click a site to plot a route',
+    'ENTER flies the route. Skim the corona to refuel —',
+    'but watch the heat. Beyond the light, fuel drains.',
+    '',
+    'Press ENTER or click to launch.',
   ];
-  let y = 300;
-  for (const line of lines) {
-    ctx.fillText(line, VIEW_WIDTH / 2, y);
-    y += 30;
-  }
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 18px monospace';
-  ctx.fillText('PRESS R TO FLY AGAIN', VIEW_WIDTH / 2, 470);
+  lines.forEach((line, i) => {
+    ctx.fillStyle = i === lines.length - 1 ? TEAL : PALE;
+    ctx.fillText(line, MAP_W / 2, y + 92 + i * 20);
+  });
+  void state;
+}
+
+export function drawEndScreen(ctx, state) {
+  ctx.fillStyle = 'rgba(4, 6, 20, 0.45)';
+  ctx.fillRect(0, 0, MAP_W, 480);
+  const w = 600; const h = 320;
+  const x = (MAP_W - w) / 2; const y = 80;
+  panelBox(ctx, x, y, w, h);
+  const charted = state.sites.filter((s) => s.charted);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = state.won ? '#8affc4' : '#ffb37a';
+  ctx.font = `28px ${SERIF}`;
+  ctx.fillText(state.won ? 'THE CHART IS COMPLETE' : state.endReason, MAP_W / 2, y + 50);
+  ctx.fillStyle = PALE;
+  ctx.font = `13px ${MONO}`;
+  ctx.fillText(state.won
+    ? 'Ten sites inked before the light died. The sector will be remembered.'
+    : state.endDetail, MAP_W / 2, y + 76);
+  const rows = [
+    ['Sites charted', `${charted.length} / ${state.sites.length}`],
+    ['Chart points', `${state.score}`],
+    ['Light remaining', fmtClock(state.lightLeft)],
+    ['Fuel remaining', `${Math.round(state.fuel)}%`],
+    ['Discoveries logged', `${state.log.entries.length}`],
+  ];
+  ctx.font = `13px ${MONO}`;
+  rows.forEach(([label, value], i) => {
+    const ry = y + 112 + i * 26;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(219,234,254,0.85)';
+    ctx.fillText(label, x + 90, ry);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = BRASS;
+    ctx.fillText(value, x + w - 90, ry);
+    ctx.textAlign = 'center';
+  });
+  ctx.fillStyle = PALE;
+  ctx.font = `11px ${MONO}`;
+  const names = charted.map((s) => s.name).join(' · ') || 'no sites charted';
+  const wrapped = wrapText(ctx, names, w - 80);
+  wrapped.slice(0, 2).forEach((line, i) => ctx.fillText(line, MAP_W / 2, y + 252 + i * 16));
+  ctx.fillStyle = TEAL;
+  ctx.font = `bold 13px ${MONO}`;
+  ctx.fillText(state.won && !state.continued ? 'C: keep charting for score · R: new sector' : 'Press R or click to chart a new sector', MAP_W / 2, y + h - 18);
+  void stamp;
 }
